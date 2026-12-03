@@ -1,0 +1,32 @@
+# DAB equivalent (bundle deployed by CI as the app SP). policy_id per target from the policy stack outputs.
+variables:
+  job_policy_id:
+    description: classic job-compute policy id (live/job-policies output)
+
+resources:
+  jobs:
+    orders_ingest:
+      name: orders-ingest-daily
+      job_clusters:
+        - job_cluster_key: main
+          new_cluster:
+            policy_id: ${var.job_policy_id}
+            apply_policy_default_values: true
+            spark_version: 17.3.x-scala2.13
+            node_type_id: r6id.2xlarge
+            data_security_mode: SINGLE_USER
+            autoscale: { min_workers: 2, max_workers: 64 }
+            custom_tags:            # only needed for tags the policy REQUIRES but does not fix
+              CostCenter: "1001"
+              AppId: orders-ingest
+      tasks:
+        - task_key: ingest
+          job_cluster_key: main
+          spark_python_task: { python_file: ../src/ingest.py }
+
+targets:
+  qa:
+    variables: { job_policy_id: "<qa de_large policy id>" }
+  prod:
+    variables: { job_policy_id: "<prod orders_ingest_large policy id>" }
+    run_as: { service_principal_name: "<prod app SP application id>" }
