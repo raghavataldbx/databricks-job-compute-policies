@@ -68,24 +68,6 @@ new_cluster:
 
 A tag key that a policy fixes overrides the required rule for that key, so the same key is never both fixed and required.
 
-## Important things to know before you run
-
-1. **Limits apply per cluster, not per team.** Three jobs on a `large` policy can run 3 × 128 workers. The only aggregate cap on classic compute is an instance pool's `max_capacity` (`job-capacity-pool`). Pools don't queue: a launch or upscale past the cap fails with `INSTANCE_POOL_MAX_CAPACITY_REACHED`, so use job retries or stagger schedules.
-2. **`max_clusters_per_user` also fails the launch instead of waiting.** It hasn't been tested which identity it counts when a job runs as a service principal.
-3. **Policies only bind if nobody has unrestricted cluster creation.** Builder groups must not have the `allow-cluster-create` entitlement. That belongs to the identity/workspace stack, not this one.
-4. **`databricks_permissions` is authoritative.** It replaces every CAN_USE grant on the policy, so manage grants only here.
-5. **Edits apply to job compute right away.** Job compute picks up a changed policy on its next run. Roll out through QA first.
-6. **Serverless jobs are a separate track.** Serverless is governed by serverless compute access control, Serverless Compute Rate Limits (Beta; executors only, per workload) and usage policies (tags only, not caps).
-7. **Pool tags must not overlap policy tags.** Databricks rejects a pool-backed cluster if any of its custom tag keys also exist on the pool. Pools therefore carry only `Pool=<key>` (plus optional extras via `pools.<key>.custom_tags`), and a plan-time check fails on any overlap. Environment/Workspace/AppId tags come from the policy.
-8. **The workspace must support classic compute.** On a serverless-only workspace, creating the instance pool returns `There is no worker environment …` and the provider keeps retrying, so `apply` appears to hang rather than fail. Leave `pools` empty there (policies alone still apply).
-9. **Required tags show a ⚠️ in the policy UI.** `CostCenter`/`AppId` are required rules with no default, so the UI flags them; job authors must supply them. That's intended — don't add a default, or jobs using `apply_policy_default_values` would silently get it.
-10. **Out of scope:** interactive compute and personal sandbox policies need a sibling all-purpose module with auto-termination.
-11. **Verify before production:**
-   - how pool tags and cluster tags land in `system.billing.usage` and in the AWS CUR for pool-backed clusters
-   - whether your security team requires `enable_local_disk_encryption` (it's on by default here)
-   - exact DBR keys (`databricks clusters spark-versions`)
-   - GPU instance availability in your region
-
 ## Run
 
 ```bash
@@ -301,7 +283,7 @@ The allowed families are listed in `modules/job-compute-policy/main.tf`, taken f
 ```hcl
 module "job_policy_de_small" {
   source = "./modules/job-compute-policy" # or git::https://github.com/<org>/<repo>.git//modules/job-compute-policy?ref=<tag>
-  count  = var.serverless_only ? 0 : 1    # skip on serverless-only workspaces (see "Important things to know")
+  count  = var.serverless_only ? 0 : 1    # skip on serverless-only workspaces (pools need classic compute)
   providers = {
     databricks = databricks.workspace
   }
