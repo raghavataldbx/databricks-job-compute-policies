@@ -71,8 +71,9 @@ locals {
     for k, v in {
       instance_pool_id        = { type = "fixed", value = coalesce(var.instance_pool_id, "none"), hidden = true }
       driver_instance_pool_id = { type = "fixed", value = local.driver_pool, hidden = true }
-      node_type_id            = { type = "forbidden", hidden = true }
-      driver_node_type_id     = { type = "forbidden", hidden = true }
+      # No node_type_id rules here: Databricks fills node_type_id from the pool BEFORE policy
+      # validation, so "forbidden" would reject every pool-backed cluster (verified live).
+      # Pinning the pool already pins the instance type.
     } : k => v if local.use_pool
   }
 
@@ -84,10 +85,10 @@ locals {
   }
 
   # --- security ------------------------------------------------------------------
-  instance_profile_rules = var.instance_profile_arn == null ? {
-    "aws_attributes.instance_profile_arn" = { type = "forbidden", hidden = true, value = null }
-    } : {
-    "aws_attributes.instance_profile_arn" = { type = "fixed", hidden = true, value = var.instance_profile_arn }
+  # Instance profiles are always forbidden: all data access goes through Unity Catalog
+  # (external locations / storage credentials), never an IAM role attached to the cluster.
+  instance_profile_rules = {
+    "aws_attributes.instance_profile_arn" = { type = "forbidden", hidden = true }
   }
 
   encryption_rules = {
@@ -124,6 +125,9 @@ locals {
     for k, v in var.required_tags_regex : "custom_tags.${k}" => { type = "regex", pattern = v }
     if !contains(keys(local.stamped_tags), k)
   }
+
+  policy_tag_keys    = distinct(concat(keys(local.stamped_tags), keys(var.required_tags_allowlist), keys(var.required_tags_regex)))
+  pool_tag_conflicts = local.use_pool ? setintersection(toset(var.pool_tag_keys), toset(local.policy_tag_keys)) : toset([])
 
   definition = merge(
     local.core_rules,
@@ -170,6 +174,10 @@ resource "databricks_cluster_policy" "this" {
     precondition {
       condition     = local.use_pool || length(var.node_types) > 0
       error_message = "Set node_types, or set instance_pool_id."
+    }
+    precondition {
+      condition     = length(local.pool_tag_conflicts) == 0
+      error_message = "Tag keys set on both the pool and the policy (Databricks rejects these clusters): ${join(", ", local.pool_tag_conflicts)}. Remove them from the pool's custom_tags."
     }
     precondition {
       condition     = !var.enable_compliance_security_profile || length(local.csp_unsupported) == 0

@@ -1,5 +1,10 @@
 locals {
   base_fixed_tags = merge({ Workspace = var.name_prefix }, var.common_fixed_tags)
+
+  # Pool tags must not overlap the tag keys of policies that use the pool (Databricks rejects
+  # the cluster otherwise). The pool carries only its own identity; Environment/Workspace/AppId
+  # etc. come from the policy on every cluster.
+  pool_tags = { for k, p in var.pools : k => merge({ Pool = k }, p.custom_tags) }
 }
 
 module "pool" {
@@ -12,7 +17,7 @@ module "pool" {
   availability                  = each.value.availability
   min_idle_instances            = each.value.min_idle_instances
   preloaded_spark_versions      = each.value.preload_runtime == null ? [] : [each.value.preload_runtime]
-  custom_tags                   = merge(local.base_fixed_tags, { Environment = var.environment, Pool = each.key })
+  custom_tags                   = local.pool_tags[each.key]
   can_attach_groups             = each.value.can_attach_groups
   can_attach_service_principals = each.value.can_attach_service_principals
 }
@@ -37,8 +42,8 @@ module "policy" {
   availability          = coalesce(each.value.availability, local.env_baseline[var.environment].availability)
   max_clusters_per_user = try(coalesce(each.value.max_clusters_per_user, local.env_baseline[var.environment].max_clusters_per_user), null)
 
-  instance_pool_id     = each.value.pool == null ? null : module.pool[each.value.pool].pool_id
-  instance_profile_arn = var.instance_profile_arn
+  instance_pool_id = each.value.pool == null ? null : module.pool[each.value.pool].pool_id
+  pool_tag_keys    = each.value.pool == null ? [] : keys(local.pool_tags[each.value.pool])
 
   fixed_tags              = merge(local.base_fixed_tags, each.value.fixed_tags)
   required_tags_regex     = var.mandatory_tags_regex

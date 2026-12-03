@@ -20,4 +20,8 @@ run "render" {
     condition     = alltrue([for k, d in output.policy_definitions : can(d["custom_tags.Environment"])])
     error_message = "Every policy must stamp the Environment tag."
   }
+  assert {
+    condition     = alltrue([for k, d in output.policy_definitions : d["aws_attributes.instance_profile_arn"].type == "forbidden"])
+    error_message = "Every policy must forbid instance profiles."
+  }
 }

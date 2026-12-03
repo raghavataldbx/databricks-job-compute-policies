@@ -132,12 +132,6 @@ variable "zone_id" {
   default     = "auto"
 }
 
-variable "instance_profile_arn" {
-  description = "If null, instance profiles are FORBIDDEN (UC-only data access). Set only for legacy non-UC S3 access during migration."
-  type        = string
-  default     = null
-}
-
 variable "enable_local_disk_encryption" {
   description = "Fix enable_local_disk_encryption = true (encrypts local/EBS scratch disks; small perf cost)."
   type        = bool
@@ -145,9 +139,15 @@ variable "enable_local_disk_encryption" {
 }
 
 variable "instance_pool_id" {
-  description = "Optional pool for ALL nodes. When set, node types are forbidden in the policy and capacity comes from the pool (aggregate cap)."
+  description = "Optional pool for ALL nodes. When set, the pool is pinned (so its instance type is the only one possible) and capacity comes from the pool (aggregate cap)."
   type        = string
   default     = null
+}
+
+variable "pool_tag_keys" {
+  description = "Tag keys already set on the instance pool(s) this policy uses. Databricks rejects pool-backed clusters whose custom tag keys overlap the pool's, so these keys must not be fixed or required by the policy."
+  type        = list(string)
+  default     = []
 }
 
 variable "driver_instance_pool_id" {
@@ -217,14 +217,14 @@ variable "can_use_users" {
   default     = []
 }
 
-# ------------------------------------------------- SRA / examples alignment ---
+# ------------------------------------------- policy family / compliance options ---
 
 variable "policy_family_id" {
   description = <<-EOT
     Optional Databricks policy family to inherit from (e.g. "job-cluster" = Job Compute; list with
     `databricks policy-families list`). When set, this module's rules are sent as
     policy_family_definition_overrides on top of the family's Databricks-maintained defaults
-    (the pattern used by terraform-databricks-examples/modules/cluster-policy-from-policy-family).
+    (the same approach as cluster-policy-from-policy-family in the databricks/terraform-databricks-examples repo).
     When null (default), the module's rules are the complete definition, so behavior can't change
     when Databricks updates a family.
   EOT
@@ -233,7 +233,7 @@ variable "policy_family_id" {
 }
 
 variable "enable_compliance_security_profile" {
-  description = "Set true when the workspace has the compliance security profile (same variable name as SRA). Rejects instance families the profile doesn't support."
+  description = "Set true when the workspace has the compliance security profile enabled (same name as in the Databricks SRA Terraform templates). Rejects instance families the profile doesn't support."
   type        = bool
   default     = false
 }

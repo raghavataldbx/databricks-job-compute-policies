@@ -54,14 +54,14 @@ run "fixed_tag_wins_over_required" {
   }
 }
 
-run "pool_forbids_node_types" {
+run "pool_pins_pool_without_node_type_rules" {
   command = plan
   variables {
     instance_pool_id = "0101-000000-pool"
   }
   assert {
-    condition     = jsondecode(local.definition_json).node_type_id.type == "forbidden" && jsondecode(local.definition_json).instance_pool_id.value == "0101-000000-pool"
-    error_message = "Pool policy must fix the pool and forbid node types"
+    condition     = !can(jsondecode(local.definition_json).node_type_id) && jsondecode(local.definition_json).instance_pool_id.value == "0101-000000-pool"
+    error_message = "Pool policy must fix the pool and leave node_type_id to the pool"
   }
 }
 
@@ -145,4 +145,35 @@ run "govcloud_csp_rejects_g5" {
     node_types                         = ["g5.xlarge"]
   }
   expect_failures = [databricks_cluster_policy.this]
+}
+
+run "pool_tag_overlap_rejected" {
+  command = plan
+  variables {
+    instance_pool_id = "0101-000000-pool"
+    pool_tag_keys    = ["Pool", "Environment"]
+  }
+  expect_failures = [databricks_cluster_policy.this]
+}
+
+run "pool_tag_no_overlap_ok" {
+  command = plan
+  variables {
+    instance_pool_id = "0101-000000-pool"
+    pool_tag_keys    = ["Pool"]
+  }
+}
+
+run "instance_profile_always_forbidden_even_in_prod_and_gpu" {
+  command = plan
+  variables {
+    environment        = "prod"
+    capability_profile = "ml_gpu"
+    spark_versions     = ["17.3.x-gpu-ml-scala2.13"]
+    node_types         = ["g5.xlarge"]
+  }
+  assert {
+    condition     = jsondecode(local.definition_json)["aws_attributes.instance_profile_arn"].type == "forbidden"
+    error_message = "Instance profiles must be forbidden in every policy"
+  }
 }

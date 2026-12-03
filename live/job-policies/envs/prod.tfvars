@@ -18,9 +18,11 @@ instance_families = {
   agentic_gpu      = ["g5.12xlarge"]
 }
 
+# TODO: real business unit / owning team name.
 common_fixed_tags = { BusinessUnit = "data-platform" }
 
 # Anything a policy doesn't fix must still be supplied by the job.
+# TODO(FinOps): real tag keys + formats (same as dev/qa).
 mandatory_tags_regex = {
   CostCenter = "^[0-9]{4,10}$"
   AppId      = "^[A-Za-z0-9-]{3,32}$"
@@ -44,8 +46,8 @@ policies = {
   orders_ingest_large = {
     profile                    = "data_engineering"
     size                       = "large"
-    availability               = "SPOT_WITH_FALLBACK" # on-demand driver, spot workers
-    fixed_tags                 = { AppId = "orders-ingest", CostCenter = "1001" }
+    availability               = "SPOT_WITH_FALLBACK"                             # on-demand driver, spot workers
+    fixed_tags                 = { AppId = "orders-ingest", CostCenter = "1001" } # TODO: real AppId + CostCenter
     can_use_service_principals = ["00000000-0000-0000-0000-0000000pr001"]
   }
 
@@ -56,7 +58,7 @@ policies = {
     size                       = "large"
     pool                       = "billing_batch"
     photon                     = "required"
-    fixed_tags                 = { AppId = "billing-batch", CostCenter = "1002" }
+    fixed_tags                 = { AppId = "billing-batch", CostCenter = "1002" } # TODO: real AppId + CostCenter
     can_use_service_principals = ["00000000-0000-0000-0000-0000000pr002"]
   }
 
@@ -70,7 +72,7 @@ policies = {
   ml_scoring_medium = {
     profile                    = "ml_cpu"
     size                       = "medium"
-    fixed_tags                 = { AppId = "churn-scoring", CostCenter = "2001" }
+    fixed_tags                 = { AppId = "churn-scoring", CostCenter = "2001" } # TODO: real AppId + CostCenter
     can_use_service_principals = ["00000000-0000-0000-0000-0000000pr003"]
   }
 }

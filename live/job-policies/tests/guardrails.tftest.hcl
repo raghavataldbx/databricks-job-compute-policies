@@ -46,3 +46,12 @@ run "csp_passes_with_example_instance_lists" {
     enable_compliance_security_profile = true
   }
 }
+
+run "pool_tags_do_not_overlap_policy_tags" {
+  command = plan
+  variables {
+    environment = "dev"
+    pools       = { p = { node_type_id = "m6id.xlarge", max_capacity = 2 } }
+    policies    = { pooled = { profile = "data_engineering", size = "small", pool = "p" } }
+  }
+}

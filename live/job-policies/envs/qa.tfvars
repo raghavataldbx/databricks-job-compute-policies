@@ -16,6 +16,7 @@ instance_families = {
   agentic_gpu      = ["g5.2xlarge"]
 }
 
+# TODO(FinOps): real tag keys + formats (same as dev/prod).
 mandatory_tags_regex = {
   CostCenter = "^[0-9]{4,10}$"
   AppId      = "^[A-Za-z0-9-]{3,32}$"

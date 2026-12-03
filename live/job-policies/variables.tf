@@ -64,14 +64,8 @@ variable "cluster_log_destination" {
   default = null
 }
 
-variable "instance_profile_arn" {
-  description = "Leave null for UC-only access (instance profiles forbidden)."
-  type        = string
-  default     = null
-}
-
 variable "enable_compliance_security_profile" {
-  description = "Same name/meaning as the SRA variable. Pass the SRA value through when the workspace uses the compliance security profile."
+  description = "Set true when the workspace has the compliance security profile enabled (same name as in the Databricks SRA Terraform templates, so the value can be passed straight through)."
   type        = bool
   default     = false
 }
@@ -90,6 +84,7 @@ variable "pools" {
     availability                  = optional(string, "ON_DEMAND")
     min_idle_instances            = optional(number, 0)
     preload_runtime               = optional(string)
+    custom_tags                   = optional(map(string), {}) # extra pool tags; must not reuse policy tag keys
     can_attach_groups             = optional(list(string), [])
     can_attach_service_principals = optional(list(string), [])
   }))

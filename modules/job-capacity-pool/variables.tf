@@ -60,7 +60,7 @@ variable "preloaded_spark_versions" {
 }
 
 variable "custom_tags" {
-  description = "Tags on the pool's EC2 instances."
+  description = "Tags on the pool's EC2 instances. Must NOT reuse any tag key that a policy attached to this pool sets (Environment, Workspace, AppId, ...): Databricks rejects pool-backed clusters with overlapping tag keys."
   type        = map(string)
   default     = {}
 }
