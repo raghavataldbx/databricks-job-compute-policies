@@ -243,8 +243,79 @@ resources:
 
 ### Changing or removing the policy later
 
-- **Change:** edit the entry, for example its `size`, then repeat the plan and apply for DEV, then QA, then PROD. Job clusters pick up the change on their next run.
+- **Change:** edit the entry, for example its `size`, then repeat the plan and apply for DEV, then QA, then PROD. Existing jobs keep the values saved in them, so redeploy each job to pick up the change (see *Use a policy in a job*).
 - **Remove:** delete the entry and apply. Terraform deletes the policy and its grants. Jobs that still reference it will fail to start, so move them to another policy first.
+
+## Use a policy in a job
+
+Each policy works as a job-compute template: a job names the policy and gets the policy's runtime, instance type, access mode, autoscale range, tags, AZ, spot settings and log path. Jobs don't create the policy and don't copy cluster settings; they only reference it.
+
+### Find the policy ID
+
+Policy IDs are different in every workspace, so look them up per environment instead of copying them:
+
+```bash
+terraform output policy_ids                     # from live/job-policies, current environment
+databricks cluster-policies list -o json \
+  | jq -r '.[] | select(.name == "builder-dev-job-de-small") | .policy_id'
+```
+
+### Jobs UI
+
+1. In the job's task, under **Compute**, add a new job cluster (or edit the existing one).
+2. In **Policy**, choose the policy, for example `builder-dev-job-de-small`. Only policies the job's identity has `CAN_USE` on are listed.
+3. The form fills in the policy's defaults. Fields the policy fixes are hidden or read-only. Add the required tags (`CostCenter`, `AppId`) if the policy asks for them, then save.
+
+### Jobs JSON (Jobs API, `databricks jobs create --json`, or the UI's JSON view)
+
+Reference the policy in `new_cluster` and set `apply_policy_default_values` to `true`. Leave out the fields the policy supplies:
+
+```json
+{
+  "name": "orders-etl-daily",
+  "job_clusters": [
+    {
+      "job_cluster_key": "main",
+      "new_cluster": {
+        "policy_id": "<policy ID for this workspace>",
+        "apply_policy_default_values": true,
+        "custom_tags": { "AppId": "orders-etl", "CostCenter": "3001" }
+      }
+    }
+  ],
+  "tasks": [
+    {
+      "task_key": "etl",
+      "job_cluster_key": "main",
+      "spark_python_task": { "python_file": "/Workspace/Shared/orders_etl/etl.py" }
+    }
+  ]
+}
+```
+
+```bash
+databricks jobs create --json @job.json
+```
+
+- `apply_policy_default_values: true` is required. Without it, the API applies only the policy's fixed values, not its defaults. With it, a `new_cluster` with only `policy_id` and the required tags is enough (tested Dec 2026: runtime, instance type, access mode, autoscale, spot, AZ and all fixed tags came from the policy).
+- To change a default, add just that field, within the policy's limits. For example, `"autoscale": { "min_workers": 2, "max_workers": 8 }` on a small policy.
+- `custom_tags` is needed only for tags the policy requires but doesn't fix (DEV, QA and shared PROD policies). Per-app PROD policies fix `AppId` and `CostCenter`, so leave them out there.
+- PROD policies are granted to the app's service principal only, so PROD jobs must run as it: add `"run_as": { "service_principal_name": "<app SP application ID>" }`.
+
+### Bundles and Terraform
+
+- Bundles: see *Step 5 — Point the team's job at the policy*. Look the policy up by name in each target with `lookup: { cluster_policy: "<policy name>" }`.
+- Terraform: see `examples/job-using-policy/main.tf` (`job_cluster { new_cluster { policy_id = ... } }`).
+
+In both, the `new_cluster` block can be as small as the JSON above: `policy_id`, `apply_policy_default_values` and any required tags.
+
+### Things to know
+
+- **Each `job_cluster_key` is a separate cluster.** Tasks that share a key share that cluster during a run. Give a task its own key if it needs a different policy or size.
+- **The policy is applied when the job is saved, not when it runs.** On create or update, the Jobs API fills in the policy's defaults and fixed values and stores them in the job. You can see them in the saved job's JSON. Runs use that stored spec.
+- **Policy changes don't reach existing jobs until they are saved again.** After a policy change (new runtime allowlist, new default, new fixed tag), existing jobs keep running with their stored values, even ones the policy no longer allows. To roll a change out, redeploy each job with the minimal `new_cluster` (bundle deploy, Terraform apply or `databricks jobs reset`), and it picks up the new defaults and fixed values. Re-saving a job whose stored values the policy no longer allows fails with a validation error. This is another reason to keep job specs minimal.
+- **Permissions.** The job's run-as identity needs `CAN_USE` on the policy. Group membership changes can take a few minutes to apply.
+- **Spec doesn't fit the policy.** The job can't be saved, and the error names the field and the allowed values, for example `Validation failed for spark_version, needs to be one of (...)`. Change the field or ask for a larger policy.
 
 ## Optional settings
 
